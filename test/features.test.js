@@ -109,4 +109,8 @@ test('model discovery picks the best general Flash model a key can use', async (
     { name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] },
   ]), 'gemini-3.5-flash');
   assert.equal(pickBestModel([]), null);
+  assert.equal(pickBestModel([
+    { name: 'models/gemini-3.5-flash', supportedGenerationMethods: gen },
+    { name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: gen },
+  ], ['gemini-3.5-flash']), 'gemini-3.5-flash-lite', 'models that already failed are skipped');
 });
