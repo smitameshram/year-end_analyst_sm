@@ -2,12 +2,11 @@
 // the AI adds verified wins, struggles, actions and signals to track.
 
 import { $, h, announce, busy, kpi, meter, emptyState } from '../dom.js';
-import { state, S, save, scopedItems, itemsFor, aiItems, label, fingerprint } from '../store.js';
+import { state, S, save, publicScoped, publicFor, aiItems, label, fingerprint } from '../store.js';
 import { api } from '../api.js';
 import { refresh } from '../render.js';
 import { monthChart, chartLegend } from '../charts.js';
 import { evidenceChip } from '../evidence.js';
-import { publicOnly } from '/shared/privacy.js';
 import { computeStats, matchesTheme, yearsIn, THEMES } from '/shared/stats.js';
 
 const AREA_ICONS = { Work: '💼', Health: '💪', Relationships: '🤝', Money: '💰', Rest: '🌴', Growth: '🌱' };
@@ -29,7 +28,7 @@ function shareDelta(area, share) {
   const years = yearsIn(state.items);
   const prev = years[years.indexOf(state.year) + 1];
   if (!prev) return null;
-  const prevAll = publicOnly(itemsFor(prev));
+  const prevAll = publicFor(prev);
   const prevShare = prevAll.length ? prevAll.filter((i) => matchesTheme(i, area)).length / prevAll.length : 0;
   return { prev, pts: Math.round((share - prevShare) * 100) };
 }
@@ -70,7 +69,7 @@ export function renderFocus() {
   const area = state.area;
   areaPicker(area);
   const box = $('focus');
-  const all = publicOnly(scopedItems());
+  const all = publicScoped();
   if (!all.length) { box.replaceChildren(emptyState('🎯', 'Add data first, or try the demo data')); return; }
   const items = all.filter((i) => matchesTheme(i, area));
   const { months } = computeStats(items);

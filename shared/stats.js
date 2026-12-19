@@ -8,13 +8,25 @@ const ENERGY = ['energized', 'energised', 'happy', 'excited', 'rested', 'proud',
   'great', 'calm', 'shipped', 'celebrated', 'vacation', 'holiday', 'trip', 'workout', 'run', 'promotion',
   'win', 'won', 'love', 'joy', 'productive', 'focused', 'accomplished', 'launched'];
 
-const countHits = (text, list) => {
-  const t = ` ${text.toLowerCase().replace(/[^a-z\s]/g, ' ')} `;
-  return list.reduce((n, w) => n + (t.includes(` ${w} `) ? 1 : 0), 0);
-};
+/** `t` must already be normalised and space-padded. */
+const countHits = (t, list) => list.reduce((n, w) => n + (t.includes(` ${w} `) ? 1 : 0), 0);
 
+/** Energy/drain keyword counts. The text is normalised once, not once per word list. */
 export function scoreItem(text) {
-  return { drain: countHits(text, DRAIN), energy: countHits(text, ENERGY) };
+  const t = ` ${text.toLowerCase().replace(/[^a-z\s]/g, ' ')} `;
+  return { drain: countHits(t, DRAIN), energy: countHits(t, ENERGY) };
+}
+
+// Normalised text per item, cached on the item object, so charts, life areas,
+// year-over-year and Focus filters don't re-clean the same text on every render.
+const themeTextCache = new WeakMap();
+function themeText(item) {
+  let t = themeTextCache.get(item);
+  if (t === undefined) {
+    t = ` ${String(item.text).toLowerCase().replace(/[^a-z0-9\s]/g, ' ')} `;
+    themeTextCache.set(item, t);
+  }
+  return t;
 }
 
 /** Per-month aggregates. Expects public items only. */
@@ -64,7 +76,7 @@ export const THEMES = {
 export function computeThemes(items = []) {
   const counts = Object.fromEntries(Object.keys(THEMES).map((k) => [k, 0]));
   for (const item of items) {
-    const t = ` ${item.text.toLowerCase().replace(/[^a-z0-9\s]/g, ' ')} `;
+    const t = themeText(item);
     for (const [theme, words] of Object.entries(THEMES)) {
       if (words.some((w) => t.includes(` ${w} `))) counts[theme]++;
     }
@@ -139,6 +151,6 @@ export function compareYears(prevItems = [], curItems = []) {
 export function matchesTheme(item, theme) {
   const words = THEMES[theme];
   if (!words) return false;
-  const t = ` ${String(item.text).toLowerCase().replace(/[^a-z0-9\s]/g, ' ')} `;
+  const t = themeText(item);
   return words.some((w) => t.includes(` ${w} `));
 }

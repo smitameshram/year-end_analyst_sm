@@ -7,9 +7,27 @@
   <meta name="theme-color" content="#0e1116">
   <meta name="description" content="Turn your year into honest, evidence-backed reflection, a realistic plan and a shareable story.">
   <title>Year-in-Review Analyst</title>
-  <link rel="stylesheet" href="/style.css?v=8">
+  <link rel="stylesheet" href="/style.css?v=10">
+  <!-- Fetch every module in parallel instead of discovering them one import at a time -->
+  <link rel="modulepreload" href="/js/dom.js">
+  <link rel="modulepreload" href="/js/store.js">
+  <link rel="modulepreload" href="/js/api.js">
+  <link rel="modulepreload" href="/js/auth.js">
+  <link rel="modulepreload" href="/js/render.js">
+  <link rel="modulepreload" href="/js/charts.js">
+  <link rel="modulepreload" href="/js/evidence.js">
+  <link rel="modulepreload" href="/js/ingest.js">
   <link rel="modulepreload" href="/js/views/data.js">
-  <script type="module" src="/app.js?v=8"></script>
+  <link rel="modulepreload" href="/js/views/insights.js">
+  <link rel="modulepreload" href="/js/views/focus.js">
+  <link rel="modulepreload" href="/js/views/ask.js">
+  <link rel="modulepreload" href="/js/views/plan.js">
+  <link rel="modulepreload" href="/js/views/story.js">
+  <link rel="modulepreload" href="/shared/parsers.js">
+  <link rel="modulepreload" href="/shared/privacy.js">
+  <link rel="modulepreload" href="/shared/stats.js">
+  <link rel="modulepreload" href="/demo-data.js">
+  <script type="module" src="/app.js?v=10"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>

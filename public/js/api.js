@@ -10,9 +10,11 @@ export function configureApi(next) { session = next; }
  * @returns {Promise<any>} parsed JSON; throws with the server's message on failure
  */
 export async function api(path, body) {
+  const token = await session.getToken(); // Firebase ID token; built-in login uses the httpOnly cookie instead
   const res = await fetch(`/api/${path}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: `Bearer ${await session.getToken()}` },
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));

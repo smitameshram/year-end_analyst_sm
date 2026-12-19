@@ -11,26 +11,44 @@ const blank = () => ({ items: [], year: 'all', area: 'Health', scopes: {} });
 export const state = blank();
 let uid = null;
 
+// Derived values (private ids, fingerprints) are memoised until the data changes.
+const memo = new Map();
+/** Call after any change to state.items (add, lock/unlock, clear, load). */
+export function markChanged() { memo.clear(); }
+const remember = (key, compute) => {
+  if (!memo.has(key)) memo.set(key, compute());
+  return memo.get(key);
+};
+
 export function resetState(overrides = {}) {
   Object.assign(state, blank(), overrides);
+  markChanged();
 }
 
 /** Results for the selected year. */
 export const S = () => (state.scopes[state.year] ||= { analysis: null, plan: null, story: null, excluded: {}, chat: [], focus: {} });
 
-export const itemsFor = (year) => (year === 'all' ? state.items : state.items.filter((i) => i.date?.startsWith(year)));
+/** Entries for a year ("all" = every year). Memoised until the data changes. */
+export const itemsFor = (year) => remember(`items:${year}`, () => (year === 'all' ? state.items : state.items.filter((i) => i.date?.startsWith(year))));
 export const scopedItems = () => itemsFor(state.year);
+/** Non-private entries for a year, as sent to the AI and used by every chart. Memoised. */
+export const publicFor = (year) => remember(`public:${year}`, () => publicOnly(itemsFor(year)));
+export const publicScoped = () => publicFor(state.year);
 export const label = () => (state.year === 'all' ? 'all my years' : state.year);
-export const privateIds = () => new Set(state.items.filter((i) => i.private).map((i) => i.id));
+export const privateIds = () => remember('private', () => new Set(state.items.filter((i) => i.private).map((i) => i.id)));
 
 /** Only non-private items, with only the fields the server needs, ever leave the browser. */
-export const aiItems = () => publicOnly(scopedItems()).map(({ id, date, source, kind, text }) => ({ id, date, source, kind, text }));
+export const aiItems = () => publicScoped().map(({ id, date, source, kind, text }) => ({ id, date, source, kind, text }));
 
 /**
  * FNV-1a hash of a year's evidence (ids, dates, text). Lock state is excluded:
  * locking an item flags insights that cite it instead of discarding them.
  */
 export function fingerprint(year) {
+  return remember(`fp:${year}`, () => hashItems(year));
+}
+
+function hashItems(year) {
   let hash = 0x811c9dc5;
   for (const i of itemsFor(year)) {
     const str = `${i.id}|${i.date}|${i.text}\n`;
@@ -48,12 +66,21 @@ export function invalidateChangedYears() {
 
 export function setUser(id) { uid = id; }
 
-export function save() {
+function writeNow() {
   if (!uid) return;
   try { localStorage.setItem(`yir:${uid}`, JSON.stringify(state)); } catch {
     announce('Could not save locally (storage full?). Your work stays until you reload.');
   }
 }
+
+// Saves are batched: many quick changes (ticking boxes, typing) cause one write.
+let saveTimer = null;
+export function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(writeNow, 250);
+}
+// Never lose the last change when the tab closes.
+addEventListener('pagehide', () => { if (saveTimer) { clearTimeout(saveTimer); writeNow(); } });
 
 export function load() {
   try {

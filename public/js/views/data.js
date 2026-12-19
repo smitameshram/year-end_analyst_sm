@@ -1,12 +1,11 @@
 // Data tab: bring data in, see tiles and charts, review and lock evidence.
 
 import { $, h, announce, debounce, fmt, kpi, monthName } from '../dom.js';
-import { state, S, save, scopedItems, itemsFor, label, resetState, invalidateChangedYears } from '../store.js';
+import { state, S, save, scopedItems, publicScoped, publicFor, label, resetState, invalidateChangedYears, markChanged } from '../store.js';
 import { refresh } from '../render.js';
 import { monthChart, chartLegend, hbars } from '../charts.js';
 import { filesToItems } from '../ingest.js';
 import { assignIds, parseFile, parseText } from '/shared/parsers.js';
-import { publicOnly } from '/shared/privacy.js';
 import { computeStats, computeThemes, spendByCategory, yearsIn, compareYears } from '/shared/stats.js';
 import { DEMO_JOURNAL, DEMO_EXPENSES, DEMO_CALENDAR, DEMO_JOURNAL_2025 } from '/demo-data.js';
 
@@ -16,6 +15,7 @@ let shown = PAGE;
 /** Merge new items, re-number, and invalidate only the years whose data changed. */
 export function addItems(newItems) {
   state.items = assignIds([...state.items.map(({ id: _id, ...rest }) => rest), ...newItems]);
+  markChanged();
   invalidateChangedYears();
   const years = yearsIn(state.items);
   if (state.year !== 'all' && !years.includes(state.year)) state.year = years[0] || 'all';
@@ -28,6 +28,7 @@ export function addItems(newItems) {
 function togglePrivate(id) {
   const item = state.items.find((i) => i.id === id);
   item.private = !item.private;
+  markChanged();
   save();
   refresh();
   announce(`${id} is now ${item.private ? 'private' : 'shared with the AI'}.`);
@@ -41,9 +42,8 @@ export function renderYears() {
   state.year = $('year').value;
 }
 
-function renderCounts(items) {
+function renderCounts(items, months) {
   const priv = items.filter((i) => i.private).length;
-  const { months } = computeStats(publicOnly(items));
   const spend = items.filter((i) => !i.private).reduce((n, i) => n + (i.meta?.amount || 0), 0);
   const hardest = [...months].sort((a, b) => (b.drain - b.energy) - (a.drain - a.energy))[0];
   $('data-counts').textContent = `${items.length} items, ${priv} private`;
@@ -73,7 +73,7 @@ function renderYearCompare() {
   const cur = state.year === 'all' ? years[0] : state.year;
   const prev = years[years.indexOf(cur) + 1];
   if (!cur || !prev) return;
-  const { rows, counts } = compareYears(publicOnly(itemsFor(prev)), publicOnly(itemsFor(cur)));
+  const { rows, counts } = compareYears(publicFor(prev), publicFor(cur));
   if (!rows.length) return;
   const mini = (status, n) => h('div', { class: `ymini ${status}` },
     h('span', { class: 'ymini-v' }, `${STATUS[status][0]} ${n}`), h('span', { class: 'ymini-l' }, STATUS[status][1]));
@@ -100,11 +100,11 @@ function renderYearCompare() {
     list));
 }
 
-function renderMoreCharts(items) {
+function renderMoreCharts(items, months) {
   if (!state.items.length) { $('more-charts').replaceChildren(); return; }
   const themes = computeThemes(items).filter((t) => t.count > 0);
   const spend = spendByCategory(items).slice(0, 6);
-  const hours = computeStats(items).months.filter((m) => m.hours > 0);
+  const hours = months.filter((m) => m.hours > 0);
   const card = (title, sub, body) => h('div', { class: 'card' }, h('h2', {}, title), h('p', { class: 'muted small' }, sub), body);
   $('more-charts').replaceChildren(...[
     card('Life areas', 'Entries mentioning each area', hbars(themes.map((t) => ({ label: t.theme, value: t.count })))),
@@ -131,13 +131,14 @@ function renderEvidence() {
 
 export function renderData() {
   const items = scopedItems();
-  const pub = publicOnly(items);
-  renderCounts(items);
+  const pub = publicScoped();
+  const { months } = computeStats(pub); // computed once, shared by tiles and charts
+  renderCounts(items, months);
   $('chart-legend').replaceChildren(chartLegend());
-  $('chart').replaceChildren(pub.length ? monthChart(pub)
+  $('chart').replaceChildren(pub.length ? monthChart(pub, months)
     : h('div', { class: 'empty' }, h('span', { class: 'big', 'aria-hidden': 'true' }, '📈'), 'Upload files or try the demo data'));
   renderYearCompare();
-  renderMoreCharts(pub);
+  renderMoreCharts(pub, months);
   renderEvidence();
 }
 

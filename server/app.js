@@ -6,7 +6,7 @@ import helmet from 'helmet';
 import compression from 'compression';
 import { rateLimit } from 'express-rate-limit';
 import { requireAuth } from './auth.js';
-import { createLocalAuth, Credentials } from './localAuth.js';
+import { createLocalAuth, Credentials, SESSION_COOKIE, SESSION_HOURS } from './localAuth.js';
 import { AIError } from './gemini.js';
 import { schemas } from './schemas.js';
 import * as service from './service.js';
@@ -32,6 +32,14 @@ export function createApp(config, { generate, aiPerMinute = 20 }) {
   app.set('trust proxy', 1); // Cloud Run sits behind one proxy
   app.use(helmet({ contentSecurityPolicy: { directives: CSP }, crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' } }));
   app.use(compression()); // gzip text responses (HTML, JS, JSON)
+  // CSRF defence: state-changing API calls must come from our own origin (plus SameSite=Strict cookies).
+  app.use('/api', (req, res, next) => {
+    const origin = req.get('origin');
+    if (req.method !== 'GET' && origin && new URL(origin).host !== req.get('host')) {
+      return res.status(403).json({ error: 'Cross-origin request blocked' });
+    }
+    next();
+  });
   app.use('/api/extract', express.json({ limit: '7mb' })); // images (≈5 MB) only on this route
   app.use(express.json({ limit: '3mb' }));
 
@@ -49,16 +57,22 @@ export function createApp(config, { generate, aiPerMinute = 20 }) {
   let authenticate;
   if (config.authMode === 'local') {
     const localAuth = createLocalAuth({ secret: config.sessionSecret, storeFile: config.userStore });
+    authenticate = localAuth.middleware();
+    // Session lives in an httpOnly cookie: page scripts can never read the token.
+    const cookie = { httpOnly: true, sameSite: 'strict', secure: config.production, path: '/' };
     const authLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'Too many attempts, try again later.' } });
     for (const action of ['signup', 'login']) {
       app.post(`/api/auth/${action}`, authLimiter, async (req, res) => {
         const parsed = Credentials.safeParse(req.body);
         if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid email or password' });
         const result = await localAuth[action](parsed.data);
-        res.status(result.error ? (action === 'login' ? 401 : 409) : 200).json(result);
+        if (result.error) return res.status(action === 'login' ? 401 : 409).json({ error: result.error });
+        res.cookie(SESSION_COOKIE, result.token, { ...cookie, maxAge: SESSION_HOURS * 3600_000 });
+        res.json({ email: result.email, uid: result.uid });
       });
     }
-    authenticate = localAuth.middleware();
+    app.get('/api/auth/me', async (req, res) => res.set('Cache-Control', 'no-store').json({ user: await localAuth.userFrom(req) }));
+    app.post('/api/auth/logout', (_req, res) => res.clearCookie(SESSION_COOKIE, cookie).json({ ok: true }));
   } else {
     authenticate = requireAuth(config.firebase.projectId);
   }

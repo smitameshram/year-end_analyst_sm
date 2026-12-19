@@ -22,7 +22,7 @@ const fakeGenerate = async ({ prompt }) => {
   };
 };
 
-let server; let base; let token;
+let server; let base; let cookie;
 const items = [
   { id: 'E1', date: '2026-03-03', source: 'j', kind: 'note', text: 'Overtime every night, overwhelmed.' },
   { id: 'E2', date: '2026-03-17', source: 'j', kind: 'note', text: 'Exhausted. Skipped the gym. [private]Therapy notes here[/private]' },
@@ -32,7 +32,7 @@ const items = [
 const post = (path, body, headers = {}) => fetch(`${base}${path}`, {
   method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body),
 });
-const authed = (path, body) => post(path, body, { authorization: `Bearer ${token}` });
+const authed = (path, body) => post(path, body, { cookie });
 
 before(async () => {
   const config = loadConfig({ NODE_ENV: 'test', SESSION_SECRET: 'x'.repeat(40), USER_STORE: join(tmpdir(), `yir-users-${Date.now()}.json`) });
@@ -62,7 +62,12 @@ test('sign-up, sign-in and credential validation', async () => {
   assert.equal((await post('/api/auth/signup', { email: 'a@b.co', password: 'short' })).status, 400);
   const up = await post('/api/auth/signup', { email: 'judge@test.com', password: 'password123' });
   assert.equal(up.status, 200);
-  token = (await up.json()).token;
+  const body = await up.json();
+  assert.equal(body.token, undefined, 'token is never exposed to page scripts');
+  const setCookie = up.headers.get('set-cookie');
+  assert.match(setCookie, /HttpOnly/i);
+  assert.match(setCookie, /SameSite=Strict/i);
+  cookie = setCookie.split(';')[0];
   assert.equal((await post('/api/auth/login', { email: 'judge@test.com', password: 'wrong-pass' })).status, 401);
   assert.equal((await post('/api/auth/login', { email: 'judge@test.com', password: 'password123' })).status, 200);
 });
@@ -77,8 +82,19 @@ test('invalid, malformed and unknown requests are rejected cleanly', async () =>
   assert.equal(bad.status, 400);
   assert.ok((await bad.json()).details.length > 0);
   assert.equal((await authed('/api/focus', { items, area: 'Hobbies' })).status, 400);
-  assert.equal((await post('/api/analyze', '{not json', { authorization: `Bearer ${token}` })).status, 400);
+  assert.equal((await post('/api/analyze', '{not json', { cookie })).status, 400);
   assert.equal((await authed('/api/nope', {})).status, 404);
+});
+
+test('session cookie: /me, cross-origin block and logout', async () => {
+  const me = await fetch(`${base}/api/auth/me`, { headers: { cookie } });
+  assert.equal(me.status, 200);
+  assert.equal((await me.json()).user.email, 'judge@test.com');
+  assert.deepEqual(await (await fetch(`${base}/api/auth/me`)).json(), { user: null });
+  const csrf = await post('/api/analyze', { items }, { cookie, origin: 'https://evil.example' });
+  assert.equal(csrf.status, 403, 'cross-site POST is rejected even with a valid cookie');
+  const out = await post('/api/auth/logout', {}, { cookie });
+  assert.match(out.headers.get('set-cookie'), /yir_session=;/);
 });
 
 test('oversized bodies get 413', async () => {

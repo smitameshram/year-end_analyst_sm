@@ -25,9 +25,8 @@ export const tipHandlers = (title, rows) => ({
 export const chartLegend = () => h('span', { class: 'legend' },
   h('span', {}, h('i', { class: 'key energy' }), 'Energy ↑'), h('span', {}, h('i', { class: 'key drain' }), 'Drain ↓'));
 
-/** Diverging monthly chart: energy words up, drain words down. */
-export function monthChart(items) {
-  const { months } = computeStats(items);
+/** Diverging monthly chart: energy words up, drain words down. Pass precomputed months to avoid recounting. */
+export function monthChart(items, months = computeStats(items).months) {
   if (!months.length) return h('div', { class: 'empty' }, h('span', { class: 'big', 'aria-hidden': 'true' }, '📈'), 'No dated entries');
   const multiYear = new Set(months.map((m) => m.month.slice(0, 4))).size > 1;
   const max = Math.max(1, ...months.map((m) => Math.max(m.energy, m.drain)));

@@ -22,7 +22,7 @@ export function selectForAnalysis(items, budget = BUDGET_CHARS) {
   const total = lines.reduce((n, l) => n + l.length + 1, 0);
   if (total <= budget) return { lines, sampled: false };
   const ranked = items
-    .map((item, i) => ({ i, weight: 1 + scoreItem(item.text).drain + scoreItem(item.text).energy }))
+    .map((item, i) => { const sc = scoreItem(item.text); return { i, weight: 1 + sc.drain + sc.energy }; })
     .sort((a, b) => b.weight - a.weight);
   const keep = new Set();
   let used = 0;

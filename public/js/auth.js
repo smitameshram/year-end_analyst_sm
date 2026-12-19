@@ -4,8 +4,6 @@
 import { $ } from './dom.js';
 import { configureApi } from './api.js';
 
-const SESSION_KEY = 'yir:session';
-
 function friendlyAuthError(code = '') {
   if (/invalid-credential|wrong-password|user-not-found/.test(code)) return 'Email or password is incorrect.';
   if (code.includes('email-already-in-use')) return 'An account already exists for this email. Sign in instead.';
@@ -15,37 +13,31 @@ function friendlyAuthError(code = '') {
   return 'Sign-in failed. Please try again.';
 }
 
-/** Decode our JWT payload client-side for uid/expiry only; the server verifies the signature. */
-function localUser(token, email) {
-  const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-  if (payload.exp * 1000 < Date.now()) return null;
-  return { uid: payload.sub, email, getIdToken: async () => token };
-}
-
-function localProvider(onUser) {
+/** Built-in login: the session is an httpOnly cookie, so no token is ever stored in page-readable storage. */
+async function localProvider(onUser) {
   $('google-btn').hidden = true;
   document.querySelector('.divider').hidden = true;
   $('password').minLength = 8;
+  const asUser = ({ uid, email }) => ({ uid, email, getIdToken: async () => '' });
   const provider = {
     async signIn(mode, email, password) {
       const res = await fetch(`/api/auth/${mode === 'signup' ? 'signup' : 'login'}`, {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }),
+        method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Sign-in failed. Please try again.');
-      try { localStorage.setItem(SESSION_KEY, JSON.stringify({ token: data.token, email: data.email })); } catch { /* private mode */ }
-      onUser(localUser(data.token, data.email));
+      onUser(asUser(data));
     },
     google() { throw new Error('Google sign-in needs Firebase to be configured.'); },
-    signOut() {
-      try { localStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
+    async signOut() {
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
       onUser(null);
     },
   };
-  try {
-    const saved = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
-    onUser(saved && localUser(saved.token, saved.email));
-  } catch { onUser(null); }
+  try { localStorage.removeItem('yir:session'); } catch { /* old versions kept a token here; remove it */ }
+  // Restore an existing session (cookie) on page load.
+  const me = await fetch('/api/auth/me', { credentials: 'same-origin' }).then((r) => r.json()).catch(() => ({ user: null }));
+  onUser(me.user ? asUser(me.user) : null);
   return provider;
 }
 
@@ -74,8 +66,8 @@ export async function initAuth(onUser) {
   const config = await fetch('/api/config').then((r) => r.json());
   let current = null;
   const handle = (u) => { current = u; onUser(u); };
-  const provider = config.mode === 'firebase' ? await firebaseProvider(config.firebase, handle) : localProvider(handle);
-  configureApi({ getToken: () => current?.getIdToken() ?? '', onUnauthorized: () => provider.signOut() });
+  const provider = config.mode === 'firebase' ? await firebaseProvider(config.firebase, handle) : await localProvider(handle);
+  configureApi({ getToken: async () => (current ? current.getIdToken() : ''), onUnauthorized: () => provider.signOut() });
 
   let mode = 'signin';
   $('auth-form').addEventListener('click', (e) => { if (e.target.dataset.mode) mode = e.target.dataset.mode; });

@@ -13,7 +13,8 @@ export const citesPrivate = (ins) => ins.evidence.some((e) => privateIds().has(e
 
 const fact = (icon, name, text) => (text
   ? h('div', { class: 'fact' }, h('dt', {}, h('span', { 'aria-hidden': 'true' }, icon), name), h('dd', {}, text)) : null);
-const itemDate = (id) => state.items.find((i) => i.id === id)?.date;
+/** id → date lookup built once per timeline instead of a linear search per citation. */
+const dateIndex = () => new Map(state.items.map((i) => [i.id, i.date]));
 
 function challengeForm(ins, key) {
   const form = h('form', { class: 'challenge', hidden: true },
@@ -67,7 +68,8 @@ function insightCard(ins, key) {
 }
 
 function timeline(points) {
-  const dated = points.map((p) => ({ p, date: p.evidence.map((e) => itemDate(e.id)).filter(Boolean).sort()[0] })).filter((x) => x.date);
+  const dates = dateIndex();
+  const dated = points.map((p) => ({ p, date: p.evidence.map((e) => dates.get(e.id)).filter(Boolean).sort()[0] })).filter((x) => x.date);
   if (!dated.length) return null;
   const pos = (d) => ((Number(d.slice(5, 7)) - 1) + (Number(d.slice(8, 10)) - 1) / 31) / 12 * 100;
   const tl = h('div', { class: 'timeline', role: 'list', 'aria-label': 'Turning points timeline' }, h('div', { class: 'tl-track' }));

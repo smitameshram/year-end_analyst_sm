@@ -98,18 +98,23 @@ async function pdfToItems(file, allPrivate) {
   if (!privatePages) { doc.destroy(); return []; }
   const items = [];
   try {
-    for (let n = 1; n <= doc.numPages; n++) {
-      setHint(`Reading ${file.name}: page ${n} of ${doc.numPages}…`);
-      const page = await doc.getPage(n);
+    setHint(`Reading ${file.name} (${doc.numPages} pages)…`);
+    // Text layers are extracted for all pages in parallel; only text-less (scanned) pages need the AI.
+    const pages = await Promise.all(Array.from({ length: doc.numPages }, async (_, i) => {
+      const page = await doc.getPage(i + 1);
+      const text = (await page.getTextContent()).items.map((t) => t.str + (t.hasEOL ? '\n' : ' ')).join('').trim();
+      return { n: i + 1, page, text };
+    }));
+    for (const { n, page, text } of pages) {
       const isPrivate = privatePages.has(n);
       const source = `${file.name} p.${n}`;
-      const text = (await page.getTextContent()).items.map((t) => t.str + (t.hasEOL ? '\n' : ' ')).join('').trim();
       if (text.length >= 20) {
         items.push(...parseText(text, source, isPrivate).map((i) => ({ ...i, kind: 'pdf' })));
       } else if (isPrivate) {
         items.push({ date: null, source, kind: 'pdf', text: `Page ${n} of ${file.name} (private, not analysed)`, private: true, meta: {} });
       } else {
         // Scanned page without a text layer: transcribe it as an image (non-private pages only).
+        setHint(`Reading scanned page ${n} of ${file.name}…`);
         const r = await api('extract', { name: source, mimeType: 'image/png', data: await pageToPngBase64(page) });
         items.push(...entriesToItems(r.entries, source, 'pdf'));
       }
