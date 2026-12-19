@@ -1,5 +1,6 @@
 FROM node:22-slim
-ENV NODE_ENV=production
+ENV NODE_ENV=production \
+    USER_STORE=/tmp/users.json
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
