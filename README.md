@@ -30,19 +30,34 @@ A GenAI assistant that turns a person's or team's year into **honest, evidence-b
 ## Architecture
 
 ```
-public/      vanilla JS UI (no build step); login via Firebase Auth (email + Google) when configured,
-             otherwise built-in email/password auth (salted scrypt, 12h signed sessions)
-shared/      pure modules used by browser AND server: parsers, privacy, verify, stats
-server/      Express API: auth (Firebase ID-token verification via JWKS), zod validation,
-             rate limiting, Helmet CSP, Gemini REST client with response cache
-test/        node:test unit tests (parsers, privacy, verification, service with fake model)
+public/
+  app.js            bootstrap: wires auth, tabs and views
+  js/dom.js         DOM + format helpers (createElement only, never innerHTML → no XSS)
+  js/store.js       state, per-year result scopes, data fingerprints, persistence
+  js/api.js         authenticated fetch          js/auth.js     local / Firebase sign-in
+  js/render.js      lazy per-tab rendering        js/charts.js   charts + accessible tooltips
+  js/evidence.js    evidence chips + dialog       js/ingest.js   files, images, PDFs (private pages stay local)
+  js/views/         data · insights · focus · ask · plan · story
+shared/             pure modules used by browser AND server: parsers, privacy, verify, stats
+server/
+  index.js          start-up: validated config, listen, graceful SIGTERM
+  app.js            createApp(config, { generate }): helmet CSP, gzip, auth, rate limits, routes
+  config.js         env validation (fails fast in production)
+  schemas.js        zod request schemas
+  service.js        AI use-cases (analyze, ask, challenge, focus, plan, story, extract)
+  gemini.js         Gemini REST client: structured output, fallback models, retry, cache,
+                    in-flight de-duplication, concurrency cap
+  evidence.js · prompts.js · auth.js · localAuth.js
+test/               unit + HTTP integration tests (fake model), 36 tests, ~90% line coverage
 ```
 
-**Security:** session verified on every API call (Firebase ID token or HS256 JWT) · scrypt password hashing with timing-safe compare · rate-limited login · per-user rate limit · zod validation and size limits · strict CSP, no `innerHTML` with user data · API key only on the server · private data filtered twice.
+**Security:** session verified on every AI call (Firebase ID token or HS256 JWT) · scrypt passwords, timing-safe compare · per-user and login rate limits · zod validation, per-route body limits, 413/400/404 JSON errors · strict CSP (no inline script/style) · private data filtered in browser and again on server · config validated at start-up · `npm audit` in CI.
 
-**Efficiency:** parsing and stats run in the browser · compact one-line evidence format · budgeted sampling and keyword retrieval for questions · SHA-256-keyed response cache · zero-build frontend, 5 small dependencies.
+**Efficiency:** parsing, stats and charts computed in code (no AI) · only the visible tab renders · debounced search · gzip · per-year result cache keyed by a data fingerprint · 24h server response cache · identical in-flight requests share one AI call · concurrency cap · PDF reader loaded only when a PDF is opened.
 
-**Accessibility:** semantic landmarks, skip link, ARIA tabs with arrow-key navigation, live status announcements, screen-reader table for the chart, 44px targets, visible focus, reduced-motion support.
+**Accessibility:** semantic landmarks, skip link, ARIA tabs with arrow/Home/End keys, live announcements, keyboard-reachable chart tooltips, screen-reader tables for charts, status shown with icons + text (never colour alone), 32px+ targets, `prefers-contrast`, `forced-colors` and `prefers-reduced-motion` support.
+
+**Quality gates:** `npm run check` = ESLint (zero warnings) + tests + audit; same checks run in GitHub Actions.
 
 ## Run locally
 
@@ -50,19 +65,19 @@ test/        node:test unit tests (parsers, privacy, verification, service with 
 npm install
 cp .env.example .env   # fill in values
 npm run dev            # http://localhost:8080
-npm test
+npm run check      # lint + tests + audit
+npm run coverage   # coverage report
 ```
 
 ## Setup and deploy (Cloud Run)
 
-0. Firebase is optional: without `FIREBASE_*` values the app uses its built-in login. Set `SESSION_SECRET` to a long random string.
-1. **Firebase console** (optional) → Authentication → Sign-in method: enable **Email/Password** and **Google**.
+1. **Firebase console** → Authentication → Sign-in method: enable **Email/Password** and **Google**.
 2. Project settings → Your apps → Web app: copy `apiKey`, `authDomain`, `projectId`.
 3. Deploy:
 
 ```bash
 gcloud run deploy year-review --source . --region asia-south1 --allow-unauthenticated \
-  --set-env-vars "GEMINI_API_KEY=YOUR_KEY,SESSION_SECRET=LONG_RANDOM_STRING"
+  --set-env-vars "GEMINI_API_KEY=YOUR_KEY,FIREBASE_API_KEY=...,FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com,FIREBASE_PROJECT_ID=your-project"
 ```
 
 4. Firebase → Authentication → Settings → **Authorized domains**: add the Cloud Run URL's domain (e.g. `year-review-xxxx.a.run.app`).

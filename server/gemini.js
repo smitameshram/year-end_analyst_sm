@@ -11,8 +11,22 @@ const endpoint = (model) => `https://generativelanguage.googleapis.com/v1beta/mo
 const CACHE_MAX = Number(process.env.CACHE_MAX_ENTRIES || 500);
 const CACHE_TTL_MS = Number(process.env.CACHE_TTL_HOURS || 24) * 60 * 60 * 1000; // same data + same question = same answer
 const cache = new Map();
+const inflight = new Map();
 
 export class AIError extends Error {}
+
+// Cap concurrent Gemini calls so a burst of users queues instead of hitting rate limits.
+const MAX_CONCURRENT = Number(process.env.AI_MAX_CONCURRENT || 4);
+let active = 0;
+const waiting = [];
+async function withSlot(fn) {
+  if (active >= MAX_CONCURRENT) await new Promise((resolve) => waiting.push(resolve));
+  active++;
+  try { return await fn(); } finally {
+    active--;
+    waiting.shift()?.();
+  }
+}
 
 function cacheGet(key) {
   const hit = cache.get(key);
@@ -34,6 +48,14 @@ export async function generateJSON({ system, prompt, schema, image }) {
   const cached = cacheGet(key);
   if (cached) return structuredClone(cached);
 
+  // Identical requests already in flight share one call instead of paying twice.
+  if (!inflight.has(key)) {
+    inflight.set(key, withSlot(() => callModels(key, apiKey, system, prompt, schema, image)).finally(() => inflight.delete(key)));
+  }
+  return structuredClone(await inflight.get(key));
+}
+
+async function callModels(key, apiKey, system, prompt, schema, image) {
   let res;
   for (const model of [MODEL, ...FALLBACKS]) {
     res = await callWithRetry(model, apiKey, system, prompt, schema, 0, image);
@@ -55,7 +77,7 @@ export async function generateJSON({ system, prompt, schema, image }) {
     throw new AIError('AI returned an unreadable response, please retry');
   }
   cacheSet(key, parsed);
-  return structuredClone(parsed);
+  return parsed;
 }
 
 /** One retry for transient failures (rate limits, overload, network). */

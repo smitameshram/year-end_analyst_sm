@@ -308,3 +308,16 @@ mark { background: var(--accent); color: var(--accent-ink); border-radius: 3px; 
 .pdf-form { display: grid; gap: .4rem; min-width: min(380px, 80vw); }
 .pdf-form input:not([type=checkbox]) { width: 100%; }
 .pdf-form .toolbar { justify-content: flex-end; margin-top: .4rem; }
+
+/* ---------- accessibility extras ---------- */
+[role=tabpanel]:focus-visible { outline: none; box-shadow: none; }
+.noscript { padding: 2rem; text-align: center; }
+.chip, .lock, .seg button { min-width: 32px; min-height: 32px; } /* WCAG 2.5.8 target size */
+@media (prefers-contrast: more) {
+  :root { --muted: #c3cad6; --line: #5a6578; }
+}
+@media (forced-colors: active) {
+  .mbar, .hbar, .ybar, .key, .tl-dot, .meter i { forced-color-adjust: none; border: 1px solid CanvasText; }
+  .card, .kpi, .insight, .quarter, .fcol, .sum { border: 1px solid CanvasText; }
+  button, .btn { border: 1px solid ButtonText; }
+}

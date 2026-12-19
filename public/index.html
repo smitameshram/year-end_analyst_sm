@@ -3,13 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0e1116">
   <meta name="description" content="Turn your year into honest, evidence-backed reflection, a realistic plan and a shareable story.">
   <title>Year-in-Review Analyst</title>
-  <link rel="stylesheet" href="/style.css?v=7">
-  <script type="module" src="/app.js?v=7"></script>
+  <link rel="stylesheet" href="/style.css?v=8">
+  <link rel="modulepreload" href="/js/views/data.js">
+  <script type="module" src="/app.js?v=8"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
+  <noscript><p class="noscript">Year in Review needs JavaScript to run.</p></noscript>
   <div id="status" class="sr-only" role="status" aria-live="polite"></div>
 
   <!-- ===== Auth ===== -->
@@ -49,8 +53,9 @@
     </header>
 
     <main id="main">
+      <h1 class="sr-only">Year in Review dashboard</h1>
       <!-- Data -->
-      <section id="panel-data" role="tabpanel" aria-labelledby="tab-data">
+      <section id="panel-data" role="tabpanel" aria-labelledby="tab-data" tabindex="0">
         <div class="toolbar">
           <label class="btn primary" for="files">Upload</label>
           <input id="files" class="sr-only" type="file" multiple accept=".txt,.md,.markdown,.log,.csv,.ics,.json,.pdf,application/pdf,image/png,image/jpeg,image/webp,image/heic,.heic,.heif">
@@ -96,13 +101,13 @@
       </section>
 
       <!-- Insights -->
-      <section id="panel-insights" role="tabpanel" aria-labelledby="tab-insights" hidden>
+      <section id="panel-insights" role="tabpanel" aria-labelledby="tab-insights" tabindex="0" hidden>
         <div class="panel-head"><h2>Insights</h2><button id="analyze" type="button" class="primary">Analyse</button></div>
         <div id="insights"></div>
       </section>
 
       <!-- Focus -->
-      <section id="panel-focus" role="tabpanel" aria-labelledby="tab-focus" hidden>
+      <section id="panel-focus" role="tabpanel" aria-labelledby="tab-focus" tabindex="0" hidden>
         <div class="panel-head">
           <h2>Focus</h2>
           <div id="areas" class="seg" role="radiogroup" aria-label="Life area"></div>
@@ -111,7 +116,7 @@
       </section>
 
       <!-- Ask -->
-      <section id="panel-ask" role="tabpanel" aria-labelledby="tab-ask" hidden>
+      <section id="panel-ask" role="tabpanel" aria-labelledby="tab-ask" tabindex="0" hidden>
         <div class="card chat-card">
           <div id="chat" class="chat" aria-live="polite"></div>
           <div id="suggestions" class="chips"></div>
@@ -124,13 +129,13 @@
       </section>
 
       <!-- Plan -->
-      <section id="panel-plan" role="tabpanel" aria-labelledby="tab-plan" hidden>
+      <section id="panel-plan" role="tabpanel" aria-labelledby="tab-plan" tabindex="0" hidden>
         <div class="panel-head"><h2>Next year</h2><button id="make-plan" type="button" class="primary">Build plan</button></div>
         <div id="plan"></div>
       </section>
 
       <!-- Story -->
-      <section id="panel-story" role="tabpanel" aria-labelledby="tab-story" hidden>
+      <section id="panel-story" role="tabpanel" aria-labelledby="tab-story" tabindex="0" hidden>
         <div class="panel-head">
           <h2>Shareable story</h2>
           <div class="toolbar tight">
