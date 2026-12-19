@@ -55,12 +55,47 @@ export async function generateJSON({ system, prompt, schema, image }) {
   return structuredClone(await inflight.get(key));
 }
 
+/**
+ * Pick the best general-purpose Flash model from a ListModels response.
+ * Skips audio/image/live/TTS/embedding variants; prefers higher versions and non-lite.
+ * @param {{name: string, supportedGenerationMethods?: string[]}[]} models
+ */
+export function pickBestModel(models = []) {
+  const version = (n) => Number((n.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || 0);
+  const usable = models
+    .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+    .map((m) => m.name.replace(/^models\//, ''))
+    .filter((n) => /^gemini-.*flash/.test(n) && !/(tts|audio|image|live|embedding|thinking-exp)/.test(n));
+  usable.sort((a, b) => version(b) - version(a) || Number(a.includes('lite')) - Number(b.includes('lite')) || Number(a.includes('preview')) - Number(b.includes('preview')));
+  return usable[0] || null;
+}
+
+let discovered = null; // model found via ListModels when the configured ones return 404
+async function discoverModel(apiKey) {
+  if (discovered) return discovered;
+  try {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {
+      headers: { 'x-goog-api-key': apiKey }, signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) return null;
+    discovered = pickBestModel((await res.json()).models);
+    if (discovered) console.warn(`Configured Gemini models not available for this key; using ${discovered}`);
+    return discovered;
+  } catch { return null; }
+}
+
 async function callModels(key, apiKey, system, prompt, schema, image) {
   let res;
-  for (const model of [MODEL, ...FALLBACKS]) {
+  const candidates = discovered ? [discovered] : [MODEL, ...FALLBACKS];
+  for (const model of candidates) {
     res = await callWithRetry(model, apiKey, system, prompt, schema, 0, image);
     if (res.ok || ![404, 429, 500, 503].includes(res.status)) break;
     console.warn(`Gemini model ${model} unavailable (${res.status}), trying next model`);
+  }
+  if (res.status === 404) {
+    // None of the configured model names exist for this key: ask Google which ones do.
+    const model = await discoverModel(apiKey);
+    if (model) res = await callWithRetry(model, apiKey, system, prompt, schema, 0, image);
   }
   if (!res.ok) {
     const detail = (await res.text()).slice(0, 300);

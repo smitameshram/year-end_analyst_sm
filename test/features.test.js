@@ -96,3 +96,17 @@ test('focus: only entries in the chosen area reach the model, bullets are verifi
   assert.equal(r.removedUnverified, 1);
   assert.equal(r.confidence, 'medium');
 });
+
+test('model discovery picks the best general Flash model a key can use', async () => {
+  const { pickBestModel } = await import('../server/gemini.js');
+  const gen = ['generateContent'];
+  assert.equal(pickBestModel([
+    { name: 'models/gemini-2.5-flash', supportedGenerationMethods: gen },
+    { name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: gen },
+    { name: 'models/gemini-3.5-flash', supportedGenerationMethods: gen },
+    { name: 'models/gemini-3.8-flash-tts', supportedGenerationMethods: gen },
+    { name: 'models/gemini-3.1-pro', supportedGenerationMethods: gen },
+    { name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] },
+  ]), 'gemini-3.5-flash');
+  assert.equal(pickBestModel([]), null);
+});
