@@ -41,7 +41,11 @@ export function createLocalAuth({ secret, storeFile } = {}) {
 
   return {
     async signup({ email, password }) {
-      if (users.has(email)) return { error: 'An account already exists for this email. Sign in instead.' };
+      if (users.has(email)) {
+        // Same email + correct password: just sign them in instead of failing.
+        const existing = await this.login({ email, password });
+        return existing.error ? { error: 'An account already exists for this email and that password does not match. Use Sign in with your original password.' } : existing;
+      }
       const salt = randomBytes(16).toString('hex');
       const uid = randomUUID();
       users.set(email, { uid, salt, hash: await hash(password, salt) });

@@ -46,3 +46,12 @@ test('unsupported files are rejected and ids are sorted by date', () => {
   const ids = assignIds([{ date: '2026-02-01', text: 'b' }, { date: '2026-01-01', text: 'a' }]);
   assert.deepEqual(ids.map((i) => [i.id, i.text]), [['E1', 'a'], ['E2', 'b']]);
 });
+
+test('private page ranges parse strictly', async () => {
+  const { parsePageRanges } = await import('../shared/parsers.js');
+  assert.deepEqual(parsePageRanges('2, 5-7, 5', 10), [2, 5, 6, 7]);
+  assert.deepEqual(parsePageRanges('', 10), []);
+  assert.throws(() => parsePageRanges('3-1', 10));
+  assert.throws(() => parsePageRanges('12', 10));
+  assert.throws(() => parsePageRanges('two', 10));
+});

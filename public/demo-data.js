@@ -76,3 +76,12 @@ DTEND:20260326T060000Z
 SUMMARY:Cardiologist follow-up
 END:VEVENT
 END:VCALENDAR`;
+
+export const DEMO_JOURNAL_2025 = `2025-01-12 Joined the payments team as a senior engineer. Excited, lots to learn.
+2025-02-20 Shipped my first feature. Proud. Team lunch to celebrate.
+2025-04-05 Long nights before the audit deadline. Tired and stressed.
+2025-05-18 Trip to Coorg with family. Rested, phone off.
+2025-07-09 Mentoring an intern, really enjoying it.
+2025-08-27 Burned out after back-to-back releases. Skipped workouts all month.
+2025-10-22 Diwali at home, relaxed and grateful.
+2025-12-15 Promoted to team lead from January. Nervous but happy.`;

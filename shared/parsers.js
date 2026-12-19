@@ -106,6 +106,7 @@ function recordsToItems(records, source, kind, allPrivate) {
     const dateKey = keys.find((k) => /date|time|start|day|when/i.test(k));
     const amountKey = keys.find((k) => /amount|cost|price|spent|total|value|hours|minutes|duration/i.test(k));
     const privKey = keys.find((k) => /^private$/i.test(k));
+    const catKey = keys.find((k) => /^(category|type|tag|project)$/i.test(k));
     const isPrivate = allPrivate || (privKey && /^(1|true|yes|y)$/i.test(String(rec[privKey]).trim()));
     const text = keys
       .filter((k) => k !== privKey && rec[k] !== '' && rec[k] != null)
@@ -113,6 +114,7 @@ function recordsToItems(records, source, kind, allPrivate) {
       .join('; ');
     const amount = amountKey ? parseFloat(String(rec[amountKey]).replace(/[^\d.-]/g, '')) : NaN;
     const meta = Number.isFinite(amount) ? { amount, amountLabel: amountKey } : {};
+    if (catKey && rec[catKey]) meta.category = String(rec[catKey]).trim().slice(0, 40);
     items.push(...makeItems(source, kind, dateKey ? findDate(String(rec[dateKey])) : findDate(text), text, isPrivate, meta));
   }
   return items;
@@ -177,4 +179,23 @@ export function assignIds(items) {
   return [...items]
     .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'))
     .map((item, i) => ({ ...item, id: `E${i + 1}` }));
+}
+
+/**
+ * Parse a page selection like "2, 5-7, 10" into a sorted array of page numbers (1-based).
+ * Throws on anything malformed or out of range so a typo never silently exposes a page.
+ */
+export function parsePageRanges(input, maxPage) {
+  const text = String(input || '').trim();
+  if (!text) return [];
+  const pages = new Set();
+  for (const part of text.split(',').map((p) => p.trim()).filter(Boolean)) {
+    const m = part.match(/^(\d+)\s*(?:-\s*(\d+))?$/);
+    if (!m) throw new Error(`"${part}" is not a page or range`);
+    const from = +m[1];
+    const to = m[2] ? +m[2] : from;
+    if (from < 1 || to < from || to > maxPage) throw new Error(`"${part}" is outside pages 1-${maxPage}`);
+    for (let p = from; p <= to; p++) pages.add(p);
+  }
+  return [...pages].sort((a, b) => a - b);
 }

@@ -17,6 +17,7 @@
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
     "jose": "^6.3.1",
+    "pdfjs-dist": "^4.10.38",
     "zod": "^4.6.7"
   }
 }

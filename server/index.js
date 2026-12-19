@@ -35,16 +35,28 @@ const Item = z.object({
 });
 const Items = z.array(Item).max(5000);
 const Evidence = z.array(z.object({ id: z.string().max(10), quote: z.string().max(400) })).max(30);
+const Line = z.string().max(400).optional();
 const Insight = z.object({
   id: z.string().regex(/^[A-Z]\d{1,3}$/),
   title: z.string().max(300),
   detail: z.string().max(2000),
+  happened: Line, why: Line, action: Line, track: Line,
   confidence: z.enum(['low', 'medium', 'high']),
   evidence: Evidence,
 });
 const Label = z.string().max(80).optional();
 
 const schemas = {
+  focus: z.object({
+    items: Items,
+    area: z.enum(['Work', 'Health', 'Relationships', 'Money', 'Rest', 'Growth']),
+    label: Label,
+  }),
+  extract: z.object({
+    name: z.string().max(200),
+    mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/heic', 'image/heif']),
+    data: z.string().max(7_000_000).regex(/^[A-Za-z0-9+/=]+$/, 'Image must be base64'),
+  }),
   analyze: z.object({ items: Items, label: Label }),
   ask: z.object({
     items: Items,
@@ -79,9 +91,12 @@ app.use(helmet({
   },
   crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' }, // needed for Google sign-in popup
 }));
+app.use('/api/extract', express.json({ limit: '7mb' })); // images (≈5 MB) only on this route
 app.use(express.json({ limit: '3mb' }));
-app.use(express.static(`${root}/public`, { maxAge: '1h' }));
-app.use('/shared', express.static(`${root}/shared`, { maxAge: '1h' }));
+app.use(express.static(`${root}/public`, { maxAge: 0 }) /* ETag revalidation: cheap 304s, never stale */);
+app.use('/shared', express.static(`${root}/shared`, { maxAge: 0 }));
+// PDF reader runs in the browser, served from our own origin (keeps the strict CSP).
+app.use('/vendor/pdfjs', express.static(`${root}/node_modules/pdfjs-dist/build`, { maxAge: '7d', immutable: true }));
 
 app.get('/healthz', (_req, res) => res.send('ok'));
 app.get('/api/config', (_req, res) => {
